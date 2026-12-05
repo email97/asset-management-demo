@@ -1,0 +1,9 @@
+# 재무실 데모 — 정적 자산만 배포하는 Worker (백엔드·D1·시크릿 없음)
+name = "asset-management-demo"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"

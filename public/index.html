@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="재무실 데모 — 수입·지출·자산·트레이딩을 한 화면에서 보는 개인 장부의 공개 데모입니다. 모든 데이터는 가상입니다.">
+  <meta name="theme-color" content="#3182F6">
+  <title>재무실 데모 · 모든 데이터는 가상입니다</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="demo-banner" role="note"><span id="demo-banner-text">데모 · 모든 데이터는 가상입니다</span></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#dashboard" aria-label="재무실 대시보드"><span class="brand-icon">재</span><span id="brand-name">재무실<small>자산·가계부 (데모)</small></span></a>
+      <div id="lang-toggle-side"></div>
+      <nav class="navigation" id="side-nav" aria-label="주 메뉴"></nav>
+      <p class="sidebar-foot-note" id="sidebar-note">이 화면은 공개 데모입니다. 로그인·서버 없이 브라우저에서만 동작하며, 숫자는 모두 지어낸 값입니다.</p>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-icon sm">재</span> <b id="mobile-title">재무실</b></div>
+        <h1 class="topbar-title" id="page-title">대시보드</h1>
+        <span class="pill" id="data-pill">가상 데이터</span>
+        <div id="lang-toggle-bar"></div>
+      </header>
+      <section id="content" class="workspace" tabindex="-1"></section>
+    </main>
+  </div>
+  <nav class="mobile-nav" id="mobile-nav" aria-label="모바일 주 메뉴"></nav>
+  <noscript>이 데모는 JavaScript가 필요합니다.</noscript>
+</body>
+</html>

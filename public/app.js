@@ -70,23 +70,28 @@ const PAGE_IDS=[
 ];
 
 // ---------- 트레이딩 집계 (가상 포지션에서 계산) ----------
-const P=D.positions.map(p=>Object.assign({},p,{pnl:+(p.net-p.fee).toFixed(2)}));
+// net 은 펀딩비가 이미 반영된 매매손익이고 fee 는 따로 빠져나간 비용이다.
+// 실제로 손에 남는 금액(순손익)은 둘을 더한 값이므로, 화면의 두 숫자를 섞지 않는다.
+const realized=p=>+(p.net+p.fee).toFixed(2);
+const P=D.positions.map(p=>Object.assign({},p,{realized:realized(p)}));
 const T=(()=>{
-  const net=sum(P.map(p=>p.net)),fee=sum(P.map(p=>p.fee)),funding=sum(P.map(p=>p.funding));
-  const pnl=sum(P.map(p=>p.pnl));
-  const wins=P.filter(p=>p.net>0),losses=P.filter(p=>p.net<0);
-  const avgW=sum(wins.map(p=>p.net))/wins.length,avgL=sum(losses.map(p=>p.net))/losses.length;
-  const maxW=wins.reduce((a,b)=>b.net>a.net?b:a),maxL=losses.reduce((a,b)=>b.net<a.net?b:a);
+  const gross=sum(P.map(p=>p.net)),fee=sum(P.map(p=>p.fee)),funding=sum(P.map(p=>p.funding));
+  const net=+(gross+fee).toFixed(2);
+  const pnl=gross;
+  const wins=P.filter(p=>p.realized>0),losses=P.filter(p=>p.realized<0);
+  const avgW=sum(wins.map(p=>p.realized))/wins.length,avgL=sum(losses.map(p=>p.realized))/losses.length;
+  const maxW=wins.reduce((a,b)=>b.realized>a.realized?b:a),maxL=losses.reduce((a,b)=>b.realized<a.realized?b:a);
   const monthly=[];
-  P.forEach(p=>{const m=p.date.slice(0,7);let r=monthly.find(x=>x.month===m);if(!r)monthly.push(r={month:m,net:0});r.net+=p.net;});
+  P.forEach(p=>{const m=p.date.slice(0,7);let row=monthly.find(x=>x.month===m);if(!row)monthly.push(row={month:m,net:0});row.net+=p.realized;});
+  monthly.forEach(row=>{row.net=+row.net.toFixed(2);});
   const tags={};
-  P.forEach(p=>{const row=tags[p.tag]||(tags[p.tag]={tag:p.tag,n:0,w:0,net:0});row.n++;row.net+=p.net;if(p.net>0)row.w++;});
-  return {net,fee,funding,pnl,wins:wins.length,losses:losses.length,winRate:wins.length/P.length*100,avgW,avgL,ratio:avgW/Math.abs(avgL),maxW,maxL,monthly,
+  P.forEach(p=>{const row=tags[p.tag]||(tags[p.tag]={tag:p.tag,n:0,w:0,net:0});row.n++;row.net+=p.realized;if(p.realized>0)row.w++;});
+  return {net,gross,fee,funding,pnl,wins:wins.length,losses:losses.length,winRate:wins.length/P.length*100,avgW,avgL,ratio:avgW/Math.abs(avgL),maxW,maxL,monthly,
     tags:Object.values(tags).sort((a,b)=>b.n-a.n),first:P[0].date,last:P[P.length-1].date,
-    deposits:3000,balance:3000+net,overLimit:P.filter(p=>p.net<=-150).sort((a,b)=>a.net-b.net)};
+    deposits:3000,balance:3000+net,overLimit:P.filter(p=>p.realized<=-150).sort((a,b)=>a.realized-b.realized)};
 })();
 const TS={month:"2026-11",day:"",filter:"all",shown:8};
-const dayTotals=()=>{const m=new Map();P.forEach(p=>{const c=m.get(p.date)||{net:0,count:0};c.net+=p.net;c.count++;m.set(p.date,c);});return m;};
+const dayTotals=()=>{const m=new Map();P.forEach(p=>{const c=m.get(p.date)||{net:0,count:0};c.net+=p.realized;c.count++;m.set(p.date,c);});return m;};
 function ensureDay(){const ds=[...new Set(P.map(p=>p.date))].filter(d=>d.startsWith(TS.month)).sort();if(!TS.day||!TS.day.startsWith(TS.month))TS.day=ds[ds.length-1]||"";}
 
 // ---------- 차트 ----------
@@ -187,7 +192,7 @@ function trHero(){
     <div class="tr-net ${tone(T.net)}">${usd(T.net,{sign:true})}</div>
     <div class="tr-net-jpy">${esc(t("tr.aboutYen",{yen:yen(T.net*rate)}))} <span>${esc(t("tr.rate",{rate:rate.toFixed(2)}))}</span></div>
     <div class="tr-split">
-      <div><small>${esc(t("tr.pnl"))}</small><b class="${tone(T.pnl)}">${usd(T.pnl,{sign:true})}</b></div>
+      <div><small>${esc(t("tr.pnl"))}</small><b class="${tone(T.gross)}">${usd(T.gross,{sign:true})}</b></div>
       <div><small>${esc(t("tr.fee"))}</small><b>${usd(T.fee,{sign:true})}</b></div>
       <div><small>${esc(t("tr.funding"))}</small><b class="${tone(T.funding)}">${usd(T.funding,{sign:true})}</b><i>${esc(t("tr.fundingNote"))}</i></div>
     </div>
@@ -204,14 +209,14 @@ function trMetrics(){
   return `<section class="card tr-metrics">
     <div><small>${esc(t("tr.winRate"))}</small><b>${pct(T.winRate)}</b><em>${esc(t("tr.wl",{w:T.wins,l:T.losses}))}</em></div>
     <div><small>${esc(t("tr.ratio"))}</small><b>${T.ratio.toFixed(2)}</b><em>${esc(t("tr.avg",{w:usd(T.avgW,{sign:true}),l:usd(T.avgL,{sign:true})}))}</em></div>
-    <div><small>${esc(t("tr.maxLoss"))}</small><b>${usd(T.maxL.net,{sign:true})}</b><em>${esc(sy(T.maxL))}</em></div>
-    <div><small>${esc(t("tr.maxWin"))}</small><b class="up">${usd(T.maxW.net,{sign:true})}</b><em>${esc(sy(T.maxW))}</em></div>
+    <div><small>${esc(t("tr.maxLoss"))}</small><b>${usd(T.maxL.realized,{sign:true})}</b><em>${esc(sy(T.maxL))}</em></div>
+    <div><small>${esc(t("tr.maxWin"))}</small><b class="up">${usd(T.maxW.realized,{sign:true})}</b><em>${esc(sy(T.maxW))}</em></div>
   </section>`;
 }
 function trWarn(){
   if(!T.overLimit.length)return "";
   const w=T.overLimit[0];
-  return `<button class="tr-warn" data-day="${w.date}"><span class="tr-warn-badge">-$150.00 ${esc(t("tr.over"))}</span><span>${esc(t("tr.warn",{n:T.overLimit.length,sym:w.symbol,amt:usd(w.net,{sign:true})}))}</span><span class="tr-warn-go">${esc(t("tr.thatDay"))}</span></button>`;
+  return `<button class="tr-warn" data-day="${w.date}"><span class="tr-warn-badge">-$150.00 ${esc(t("tr.over"))}</span><span>${esc(t("tr.warn",{n:T.overLimit.length,sym:w.symbol,amt:usd(w.realized,{sign:true})}))}</span><span class="tr-warn-go">${esc(t("tr.thatDay"))}</span></button>`;
 }
 function trTagStats(){
   return `<section class="card"><div class="section-heading"><h3>${esc(t("tr.tagWin"))}</h3><span class="muted tiny">${esc(t("tr.tagNote"))}</span></div><div class="tr-bars">${T.tags.map(row=>{const wr=row.w/row.n*100;return `<div class="tr-bar-row"><span class="tr-bar-label">${esc(dlabel("tag",row.tag))}</span><div class="tr-bar-track"><i style="width:${wr.toFixed(0)}%"></i></div><span class="tr-bar-value">${pct(wr)}<small>${esc(t("tr.nNet",{n:row.n}))}${usdS(row.net,true)}</small></span></div>`;}).join("")}</div></section>`;
@@ -242,11 +247,11 @@ function trCal(){
 }
 function posRow(p,withDate){
   const cls=p.cls==="equity"?t("tr.equity"):p.cls==="spot"?t("tr.spot"):t("tr.coin");
-  return `<div class="tr-day-row"><span class="tr-day-what"><span class="tr-sym"><b>${esc(p.symbol)}</b><i class="tr-dir ${p.dir}">${esc(p.dir==="short"?t("tr.short"):t("tr.long"))}</i><i class="tr-cls">${esc(cls)}</i></span><small>${withDate?p.date.slice(5).replace("-",".")+" ":""}${p.time} · ${esc(t("tr.feeLine",{amt:usd(p.fee,{sign:true})}))}</small><span class="tr-tags"><span class="tr-tag on">${esc(dlabel("tag",p.tag))}</span></span></span><b class="tr-amt ${tone(p.net)}">${usd(p.net,{sign:true})}</b></div>`;
+  return `<div class="tr-day-row"><span class="tr-day-what"><span class="tr-sym"><b>${esc(p.symbol)}</b><i class="tr-dir ${p.dir}">${esc(p.dir==="short"?t("tr.short"):t("tr.long"))}</i><i class="tr-cls">${esc(cls)}</i></span><small>${withDate?p.date.slice(5).replace("-",".")+" ":""}${p.time} · ${esc(t("tr.feeLine",{amt:usd(p.fee,{sign:true})}))}</small><span class="tr-tags"><span class="tr-tag on">${esc(dlabel("tag",p.tag))}</span></span></span><b class="tr-amt ${tone(p.realized)}">${usd(p.realized,{sign:true})}</b></div>`;
 }
 function trDay(){
   if(!TS.day)return "";
-  const list=P.filter(p=>p.date===TS.day),net=sum(list.map(p=>p.net));
+  const list=P.filter(p=>p.date===TS.day),net=sum(list.map(p=>p.realized));
   const [y,mo,d]=TS.day.split("-").map(Number),wk=t("dow."+new Date(Date.UTC(y,mo-1,d)).getUTCDay());
   return `<section class="card"><div class="section-heading"><h3>${esc(t("tr.dayTitle",{m:mo,mon:monName(mo),d}))} <small class="muted" style="font-weight:500">${esc(t("tr.weekday",{w:wk}))}</small></h3><span class="muted tiny">${esc(t("tr.nNet",{n:list.length}))}<b class="${tone(net)}">${usd(net,{sign:true})}</b></span></div>${list.length?list.map(p=>posRow(p)).join(""):`<p class="tr-none">${esc(t("tr.noTrades"))}</p>`}</section>`;
 }
